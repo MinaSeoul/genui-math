@@ -9,14 +9,23 @@ import { PROBLEMS } from './data/sampleProblems'
 import type { Problem, DifficultyType } from './data/sampleProblems'
 import type { Phase } from './components/screens/Stepper'
 import { useProblemAnalysis } from './hooks/useProblemAnalysis'
-import type { AnalysisResult, SolutionResult } from './types/math'
+import type { AnalysisResult, SolutionResult, TrigGeometry, InequalityGraph, FormulaVisualData, ApplicationVisualData } from './types/math'
 
-// API 응답을 기존 visualizer가 사용하는 Problem 형태로 변환
+const TRIG_KEYWORDS = ['삼각', 'sin', 'cos', 'tan', '사인', '코사인', '탄젠트']
+
+function isTrigProblem(problemText: string, summary?: string): boolean {
+  const text = (problemText + ' ' + (summary ?? '')).toLowerCase()
+  return TRIG_KEYWORDS.some(kw => text.includes(kw))
+}
+
+// 3단계 API 응답(analysis, solution, diagram)을 하나의 Problem 객체로 통합
+// 문제 유형에 따라 graph/inequalityGraph/applicationInteractive 필드를 조건부로 구성
 function buildProblemFromAPI(
   analysis: AnalysisResult,
   solution: SolutionResult | null,
   difficultyType: DifficultyType | null,
-  fileName: string
+  fileName: string,
+  trigGeometry?: TrigGeometry | null,
 ): Problem {
   const typeLabels: Record<string, string> = {
     formula: '단순 수식형',
@@ -60,10 +69,16 @@ function buildProblemFromAPI(
 
   if (analysis.problemType === 'graph') {
     const vd = solution?.visualData
-    if (vd?.type === 'graph') {
-      graph = buildGraph(vd.roots, vd.vertex)
-    } else {
-      graph = buildGraph([], undefined)
+    if (vd?.type === 'graph' && vd.expression) {
+      graph = {
+        desmosExpression: vd.expression,
+        restrictedDomain: vd.restrictedDomain,
+        vertex: vd.vertex,
+        extremumLabel: vd.extremumLabel,
+        roots: vd.roots ?? [],
+        asymptotes: vd.asymptotes,
+        desmosExtrema: vd.extrema,
+      }
     }
   }
 
@@ -75,14 +90,41 @@ function buildProblemFromAPI(
     }
   }
 
-  // application: visualData 필드를 AnimationView 형태로 매핑
-  let anim: Problem['anim']
-  if (analysis.problemType === 'application') {
-    const vd = solution?.visualData
-    anim = {
-      fillSeconds: (vd as { totalTime?: number })?.totalTime ?? 10,
-      heightCm: (vd as { totalHeight?: number })?.totalHeight ?? 20,
-      rate: (vd as { rate?: number })?.rate ?? 2,
+  // 부등식: visualData에 inequalityExpr이 있으면 InequalityGraph 빌드
+  // 없더라도 steps 중 quadratic_inequality 단계가 있으면 폴백으로 빌드
+  let inequalityGraph: Problem['inequalityGraph']
+  if (analysis.problemType === 'formula') {
+    const vd = solution?.visualData as FormulaVisualData | undefined
+    if (vd?.inequalityExpr && vd.expression) {
+      inequalityGraph = {
+        expression: vd.expression,
+        shadeExpr: vd.inequalityExpr,
+        roots: vd.roots,
+        vertex: vd.vertex,
+      }
+    } else {
+      // 폴백: 단계 중 quadratic_inequality 단계 사용
+      const ineqStep = steps.find(
+        (s) => s.graphType === 'quadratic_inequality' && s.expression
+      )
+      if (ineqStep?.expression && ineqStep.satisfiedRange) {
+        inequalityGraph = {
+          expression: ineqStep.expression,
+          shadeExpr: '',          // shading 없이 satisfiedRange만 사용
+          roots: vd?.roots,
+          vertex: vd?.vertex,
+          satisfiedRange: ineqStep.satisfiedRange,
+        } as InequalityGraph & { satisfiedRange: string[] }
+      }
+    }
+  }
+
+  // application: visualData.interactive에서 coloring 인터랙티브 데이터 파싱
+  let applicationInteractive: Problem['applicationInteractive']
+  if (analysis.problemType === 'application' && solution?.visualData?.type === 'application') {
+    const appVd = solution.visualData as ApplicationVisualData
+    if (appVd.interactive?.type === 'coloring') {
+      applicationInteractive = appVd.interactive
     }
   }
 
@@ -96,13 +138,15 @@ function buildProblemFromAPI(
     qno: '업로드 문제',
     qtext: analysis.problemText,
     qtextLatex: analysis.latex,
-    title: '업로드된 수학 문제',
+    title: analysis.problemSummary ?? '업로드된 수학 문제',
     thumb: analysis.latex.slice(0, 20),
     defaultDifficulty: difficultyType ?? 'understanding',
     steps,
     stuck,
     graph,
-    anim,
+    trigGeometry: trigGeometry ?? undefined,
+    inequalityGraph,
+    applicationInteractive,
     chat: {
       hello: '문제를 분석했어요. 단계별 풀이를 확인해 보세요. 궁금한 점이 있으면 편하게 물어봐요!',
       suggestions: [],
@@ -114,24 +158,23 @@ function buildProblemFromAPI(
 function App() {
   const [phase, setPhase] = useState<Phase>('upload')
 
-  // 샘플 문제 모드
   const [problemKey, setProblemKey] = useState<string | null>(null)
   const [difficulty, setDifficulty] = useState<DifficultyType | null>(null)
 
-  // 실제 업로드 모드
   const [uploadedBase64, setUploadedBase64] = useState<string | null>(null)
   const [uploadedFileName, setUploadedFileName] = useState('uploaded.png')
   const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null)
   const [solutionResult, setSolutionResult] = useState<SolutionResult | null>(null)
+  const [trigGeometry, setTrigGeometry] = useState<TrigGeometry | null>(null)
 
-  const { analyzeImage, generateSolution, error: hookError } = useProblemAnalysis()
+  const { analyzeImage, generateSolution, generateDiagram, error: hookError } = useProblemAnalysis()
 
   const isRealUpload = uploadedBase64 !== null
 
   // 현재 표시할 Problem 객체 결정
   const sampleProblem = problemKey ? PROBLEMS[problemKey] : null
   const uploadedProblem = analysisResult
-    ? buildProblemFromAPI(analysisResult, solutionResult, difficulty, uploadedFileName)
+    ? buildProblemFromAPI(analysisResult, solutionResult, difficulty, uploadedFileName, trigGeometry)
     : null
   const problem = isRealUpload ? uploadedProblem : sampleProblem
 
@@ -142,7 +185,7 @@ function App() {
     return () => { clearTimeout(t); document.removeEventListener('visibilitychange', reveal) }
   }, [])
 
-  // 샘플 문제 선택
+  // 샘플 문제 카드 클릭 시 업로드 상태를 초기화하고 recognizing 페이즈로 진입
   const pick = (key: string) => {
     setProblemKey(key)
     setUploadedBase64(null)
@@ -161,16 +204,18 @@ function App() {
     setUploadedFileName('uploaded.png')
     setAnalysisResult(null)
     setSolutionResult(null)
+    setTrigGeometry(null)
     window.scrollTo({ top: 0 })
   }
 
-  // 실제 이미지 업로드 → 1단계 API 호출
+  // PNG 업로드 시 1단계(이미지 분석) API를 호출하고 결과에 따라 diagnose 페이즈로 전환
   const handleUpload = async (base64: string, fileName: string) => {
     setUploadedBase64(base64)
     setUploadedFileName(fileName)
     setProblemKey(null)
     setAnalysisResult(null)
     setSolutionResult(null)
+    setTrigGeometry(null)
     setDifficulty(null)
     setPhase('recognizing')
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -180,25 +225,32 @@ function App() {
       setAnalysisResult(result)
       setPhase('diagnose')
     } else {
-      // 오류 시 업로드 화면으로 복귀 (hookError에 메시지 저장됨)
       setUploadedBase64(null)
       setPhase('upload')
     }
   }
 
-  // 어려움 유형 선택 후 → 2단계 API 호출
+  // 어려움 유형 선택 확정 후 2단계(풀이 생성)를 호출하고, 도형 문제면 3단계(좌표 생성)도 연달아 호출
   const handleGenerateSolution = async () => {
     if (!analysisResult || !difficulty) return
     setPhase('generating')
     window.scrollTo({ top: 0, behavior: 'smooth' })
 
     const result = await generateSolution(analysisResult.problemText, analysisResult.problemType, difficulty)
-    if (result) {
-      setSolutionResult(result)
-      setPhase('result')
-    } else {
+    if (!result) {
       setPhase('diagnose')
+      return
     }
+
+    setSolutionResult(result)
+
+    // 이미지에 도형이 있으면 풀이 단계를 바탕으로 도형 좌표 생성 (3단계)
+    if (analysisResult.hasFigure || isTrigProblem(analysisResult.problemText, analysisResult.problemSummary)) {
+      const diagram = await generateDiagram(analysisResult.problemText, result.steps)
+      setTrigGeometry(diagram)
+    }
+
+    setPhase('result')
   }
 
   return (
@@ -206,9 +258,8 @@ function App() {
       <header className="topbar">
         <div className="container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <button className="brand" onClick={restart} style={{ background: 'none' }}>
-            <span className="mark" />
             <span style={{ textAlign: 'left' }}>
-              <span className="name">Sol<b>vio</b></span>
+              <span className="name"><b>Solv</b><span style={{ color: 'var(--text-1)' }}>io</span></span>
               <div className="tag">GenUI 수학 풀이 도우미</div>
             </span>
           </button>
@@ -223,7 +274,7 @@ function App() {
         </div>
       </header>
 
-      {hookError && phase === 'upload' && (
+      {hookError && (phase === 'upload' || phase === 'diagnose') && (
         <div style={{
           background: 'rgba(255,107,107,0.12)',
           borderBottom: '1px solid rgba(255,107,107,0.4)',
@@ -266,6 +317,7 @@ function App() {
         {phase === 'generating' && (
           <LoadingScreen
             mode="generate"
+            problemType={analysisResult?.problemType ?? (sampleProblem?.type)}
             onDone={isRealUpload ? () => {} : () => setPhase('result')}
           />
         )}

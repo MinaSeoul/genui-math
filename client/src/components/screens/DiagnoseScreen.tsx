@@ -1,5 +1,6 @@
 import Icon from '../icons'
 import Katex from '../shared/Katex'
+import RichText from '../shared/RichText'
 import { DIFFICULTIES } from '../../data/sampleProblems'
 import type { Problem, DifficultyType } from '../../data/sampleProblems'
 
@@ -11,6 +12,14 @@ interface DiagnoseScreenProps {
 }
 
 const ProblemBody = ({ p }: { p: Problem }) => {
+  // 업로드된 문제는 qtext에 LaTeX 마커($...$)가 포함된 전체 텍스트
+  if (p.id === 'uploaded') {
+    return (
+      <div className="qtext">
+        <RichText text={p.qtext} />
+      </div>
+    )
+  }
   if (p.qtail2 !== undefined) {
     return (
       <div className="qtext">
@@ -35,7 +44,8 @@ const ProblemBody = ({ p }: { p: Problem }) => {
 }
 
 const DiagnoseScreen = ({ problem, selected, setSelected, onContinue }: DiagnoseScreenProps) => {
-  const typeIcon = ({ graph: 'graph', application: 'drop', formula: 'func' } as Record<string, string>)[problem.type]
+  const typeIcon = ({ graph: 'graph', application: 'motion', formula: 'func' } as Record<string, string>)[problem.type]
+  const typeCls = ({ graph: 'ti-graph', application: 'ti-app', formula: 'ti-formula' } as Record<string, string>)[problem.type] ?? ''
 
   return (
     <div className="container screen">
@@ -58,15 +68,11 @@ const DiagnoseScreen = ({ problem, selected, setSelected, onContinue }: Diagnose
               <h2>문제를 인식했어요</h2>
             </div>
             <div className="typecard">
-              <div className="ti"><Icon name={typeIcon} size={24} /></div>
+              <div className={`ti ${typeCls}`}><Icon name={typeIcon} size={24} /></div>
               <div className="tt">
                 <div className="lbl">분류된 유형</div>
                 <h3>{problem.typeLabel}</h3>
                 <p>{problem.typeDesc}</p>
-              </div>
-              <div className="conf">
-                <div className="pct">{problem.confidence}%</div>
-                <div className="cl">신뢰도</div>
               </div>
             </div>
           </div>
@@ -80,7 +86,7 @@ const DiagnoseScreen = ({ problem, selected, setSelected, onContinue }: Diagnose
               </div>
             </div>
             <div className="opts">
-              {DIFFICULTIES.map((d) => (
+              {DIFFICULTIES.filter((d) => d.code !== 'visual').map((d) => (
                 <button key={d.code} className={'opt' + (selected === d.code ? ' sel' : '')} onClick={() => setSelected(d.code)}>
                   <span className="oi"><Icon name={d.icon} size={18} /></span>
                   <div className="ot">
