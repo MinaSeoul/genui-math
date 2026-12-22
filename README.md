@@ -1,204 +1,382 @@
-# GenUI 기반 고등학생 수학 문제 맞춤형 시각화 학습 시스템
+# 📐 Solvio | 막힌 곳부터 풀어 주는 고등학생 수학 도우미
 
-고등학교 수학 문제 스크린샷(PNG)을 업로드하면, 문제를 인식·분류하고 학생이 막히는 지점을 진단하여 문제 유형에 맞는 시각화 UI를 동적으로 생성하는 GenUI 시스템입니다.
+> 고등학생이 수학 문제 **스크린샷을 올리면** AI가 문제를 읽고, **어디서 막혔는지 먼저 물어본 뒤** 그 지점에 맞춘 풀이를 **직접 조작하는 그래프·색칠 체험·단계별 수식**으로 보여 주는 웹 서비스입니다. 정답을 한 번에 보여 주는 대신, 학생이 한 단계씩 스스로 따라가도록 만들었습니다.
 
+![frontend](https://img.shields.io/badge/frontend-React%2019%20·%20TypeScript%20·%20Vite-blue)
+![backend](https://img.shields.io/badge/backend-Node.js%20·%20Express-green)
+![ai](https://img.shields.io/badge/AI-Claude%20Sonnet%204.6-orange)
+![visual](https://img.shields.io/badge/visualization-Desmos%20·%20KaTeX%20·%20SVG-7B61FF)
 
----
+**개인 프로젝트** (기획 · 디자인 · 개발) · 2026.04 ~ 2026.06
 
-## 동작 개요
+| 누가 쓰나요 | 어떤 문제를 푸나요 | 무엇을 하나요 |
+| --- | --- | --- |
+| 수학 문제를 풀다 막힌 **고등학생** | AI에게 물어보면 풀이 전체가 글과 수식으로 한꺼번에 나와, **정작 막힌 지점은 해결되지 않음** | 문제 유형 자동 분류 → 막힌 지점 진단 → **유형에 맞는 화면으로 풀이** → 이어서 질문 |
 
-1. 학생이 수학 문제 스크린샷(PNG)을 업로드
-2. Claude Vision으로 문제를 인식하고 유형을 자동 분류
-3. 학생이 어떤 부분에서 막히는지 객관식 버튼으로 진단
-4. 문제 유형과 어려움 유형에 맞는 시각화 UI를 동적으로 생성
+## 시연 영상
 
-기존 LLM이 텍스트·수식 중심의 일괄적인 풀이를 제공하는 것과 달리, 학생이 어디서 막히는지를 먼저 진단한 뒤 맞춤 설명을 제공하고, 문제 유형별로 다른 시각화 방식을 적용합니다.
+문제 유형마다 풀이 화면이 달라서, 영상도 유형별로 나눠 기능 설명 위에 두었습니다.
 
----
+| [단순 수식형](#video-formula) | [함수·그래프형](#video-graph) | [활용문제형](#video-application) |
+| :-: | :-: | :-: |
+| 행렬의 연산 (약 37초) | 지수함수의 최솟값 (약 1분 8초) | 색칠하는 경우의 수 (약 2분 10초) |
 
-## 기술 스택
-
-### Frontend (client)
-
-| 역할 | 라이브러리/API |
-|------|--------------|
-| UI 프레임워크 | React + TypeScript (Vite) |
-| 스타일링 | Tailwind CSS |
-| 수식 렌더링 | KaTeX |
-| 함수 그래프 시각화 | Desmos API |
-| 활용문제 애니메이션 | Framer Motion + SVG |
-
-### Backend (server)
-
-| 역할 | 라이브러리/API |
-|------|--------------|
-| 서버 프레임워크 | Express |
-| AI 이미지 인식 + 풀이 생성 | Claude API (claude-haiku-4-5-20251001) |
-
-**모델 선택 이유:** 실시간 피드백이 필요한 앱이므로 속도·비용 효율이 좋은 Haiku를 선택했으며, 수식 인식 정확도가 부족할 경우 `claude-sonnet-4-6`으로 업그레이드할 계획입니다.
+| 문제 스크린샷 올리기 | 막힌 지점 진단 |
+| :-: | :-: |
+| <img src="docs/images/readme/home.png" width="430" alt="스크린샷을 올리는 첫 화면"> | <img src="docs/images/readme/diagnose.png" width="430" alt="문제 유형을 분류하고 막힌 지점을 묻는 화면"> |
+| **값을 움직여 보는 그래프** | **직접 칠해 보는 경우의 수** |
+| <img src="docs/images/readme/graph-slider.png" width="430" alt="k 값을 슬라이더로 조절하는 그래프"> | <img src="docs/images/readme/coloring.png" width="430" alt="영역을 직접 칠하며 경우의 수를 세는 화면"> |
 
 ---
 
-## 아키텍처 원칙
+## 목차
 
-- **API 키 보호:** Claude API는 서버에서만 호출하고, 클라이언트는 자체 서버의 `/api/analyze`만 호출합니다. API 키는 서버 환경변수에만 존재하며 브라우저에 노출되지 않습니다.
-- **프롬프트 분리:** 프롬프트(`prompts/`)와 응답 스키마(`schemas/`)를 클라이언트와 분리해 서버에서 체계적으로 관리합니다.
-- **얇은 서버:** 서버는 단순 프록시 역할로 얇게 유지하여 실시간 응답 지연을 최소화합니다. claudeService는 Claude 응답을 가공 없이 클라이언트로 전달합니다.
+1. [프로젝트 현황](#1-프로젝트-현황)
+2. [배경과 문제](#2-배경과-문제)
+3. [주요 기능](#3-주요-기능)
+4. [사용 흐름](#4-사용-흐름)
+5. [시스템 아키텍처](#5-시스템-아키텍처)
+6. [기술 스택](#6-기술-스택)
+7. [핵심 구현 — 문제와 해결](#7-핵심-구현--문제와-해결)
+8. [저장소 구조](#8-저장소-구조)
+9. [실행 방법](#9-실행-방법)
+10. [한계와 향후 과제](#10-한계와-향후-과제)
 
 ---
 
-## 프로젝트 구조
+## 1. 프로젝트 현황
 
+| 시기 | 단계 | 한 일 |
+| --- | --- | --- |
+| 2026.04 | 기획 | 문제 정의, 문제 유형 3가지와 막힌 지점 분류, AI 모델과 시각화 도구 비교 |
+| 2026.05.30 ~ 31 | 기본 구조 | 화면 디자인, React · Express 서버 연결, AI 이미지 인식과 풀이 생성, 채팅 |
+| 2026.06.01 | 풀이 품질 개선 | 수식 깨짐 해결, AI 모델을 Haiku 4.5에서 Sonnet 4.6으로 교체, 이차부등식 시각화, 단계별 그래프 |
+| 2026.06.02 | 체험형 시각화 | 도형 그리기, 미지수 슬라이더, 색칠하며 세는 경우의 수, 시연 영상 촬영 |
+
+> **배포 상태:** 인터넷에 배포하지 않아 바로 접속해 볼 수 있는 주소는 없습니다. [실행 방법](#9-실행-방법)대로 내 컴퓨터에서 실행합니다. 첫 화면의 예시 문제 3개는 AI 이용 키 없이도 풀이 화면까지 볼 수 있고, 직접 올린 문제의 풀이와 채팅에는 Claude API 키가 필요합니다.
+
+---
+
+## 2. 배경과 문제
+
+고등학생 수학 과외를 하면서, 학생이 문제를 못 푸는 이유가 **계산 실수가 아닌 경우**가 많다는 것을 보았습니다. 문제가 무슨 말인지 모르거나, 어떤 개념을 써야 할지 모르거나, 중간까지 풀고 다음 단계로 넘어가지 못했습니다. 과외에서는 먼저 어디서 막혔는지 묻고 설명을 바꾸는데, 대화형 AI는 그렇게 하지 않았습니다.
+
+| 문제 | 내용 |
+| --- | --- |
+| 막힌 지점을 묻지 않음 | 누구에게나 같은 풀이 전체를 한 번에 제공해, 학생이 스스로 생각할 기회가 줄어듭니다. |
+| 글과 수식에 치우친 설명 | 함수 그래프나 경우의 수처럼 **눈으로 봐야 이해되는 문제**도 글로만 설명합니다. |
+
+그래서 Solvio는 **GenUI**(Generative UI, AI가 입력을 분석해 상황에 맞는 화면을 구성하는 방식)를 택했습니다. AI가 글 대신 **화면을 그릴 데이터**를 만들고, 앱이 그 데이터로 그래프나 체험 화면을 띄웁니다.
+
+| | 일반 대화형 AI | Solvio |
+| --- | --- | --- |
+| 시작 | 바로 풀이 제공 | **어디서 막혔는지 먼저 질문** |
+| 풀이 | 글과 수식을 한꺼번에 | **한 단계씩** 열어 보고, 모르는 단계만 다시 질문 |
+| 함수 문제 | 특징을 글로 설명 | 값을 바꿔 볼 수 있는 **그래프** |
+| 경우의 수 문제 | 계산식 위주 | 조건을 지키며 **직접 칠해 보는 그림** |
+
+---
+
+## 3. 주요 기능
+
+### ① 문제 인식과 막힌 지점 진단
+
+<img src="docs/images/readme/diagnose.png" width="860" alt="문제 인식 결과와 막힌 지점 선택">
+
+- 스크린샷(PNG)을 올리면 AI가 문제 글과 수식을 읽고, 아래 세 유형 중 하나로 분류합니다.
+- 학생은 **문제 이해 · 풀이 전략 · 풀이 중간** 중 막힌 지점을 고릅니다. 고른 답에 따라 AI에게 주는 지도 방향이 달라집니다.
+
+| 문제 유형 | 어떤 문제인가 | 풀이 화면 |
+| --- | --- | --- |
+| 단순 수식형 (`formula`) | 방정식 · 부등식처럼 직접 계산하는 문제 | 단계별 수식, 필요한 단계에 그래프 |
+| 함수·그래프형 (`graph`) | 극값 · 교점처럼 함수의 모양을 봐야 하는 문제 | 확대하고 움직일 수 있는 그래프 |
+| 활용문제형 (`application`) | 경우의 수 · 확률처럼 상황을 정리해야 하는 문제 | 직접 칠해 보는 그림 |
+
+| 막힌 지점 | 설명 방식 |
+| --- | --- |
+| 문제 이해 (`understanding`) | 수식으로 넘어가기 전에 용어와 조건을 쉬운 말로 풀어 줌 |
+| 풀이 전략 (`strategy`) | 계산 전에 핵심 개념과 전체 접근법부터 설명 |
+| 풀이 중간 (`midway`) | 많이 막히는 단계를 자세히 설명하고, 단계를 하나씩만 공개 |
+
+<a id="video-formula"></a>
+
+### ② 단순 수식형 — 한 단계씩 열어 보는 풀이
+
+<!-- 시연 영상 1 (단순 수식형): GitHub 웹 편집기에서 행렬 영상(행렬시연영상.mov / formula-matrix.mp4)을 이 줄 자리에 끌어다 놓으세요. -->
+
+<img src="docs/images/readme/formula-steps.png" width="860" alt="행렬 문제의 1단계 풀이와 다음 단계 버튼">
+
+- '풀이 중간'을 고르면 다음 단계가 보이지 않습니다. **「알겠어요, 다음 단계」** 를 눌러야 하나씩 열립니다.
+- **「이 단계가 잘 이해가 안 돼요」** 를 누르면 AI가 그 단계만 더 쉬운 말과 예시로 다시 설명합니다.
+- 사용한 공식은 보라색 상자로 따로 보여 주고, 이차부등식은 해의 범위를 그래프에 색으로 표시합니다.
+- 도형이나 삼각함수 문제는 풀이에서 나온 각도와 길이로 **도형을 다시 그려** 함께 보여 줍니다.
+
+<a id="video-graph"></a>
+
+### ③ 함수·그래프형 — 값을 움직여 보는 그래프
+
+<!-- 시연 영상 2 (함수·그래프형): GitHub 웹 편집기에서 함수 영상(함수시연영상.mov / graph-exponential.mp4)을 이 줄 자리에 끌어다 놓으세요. -->
+
+<sub>영상의 문제는 앱이 **단순 수식형으로 분류**했습니다. 유형은 수식형이지만 풀이 단계 안에 그래프가 붙는 예입니다.</sub>
+
+<img src="docs/images/readme/graph-slider.png" width="860" alt="k 값을 슬라이더로 바꾸면 포물선이 움직이는 화면">
+
+- 풀이 단계마다 **그 단계에서 다루는 함수**를 그립니다. 복잡한 원래 식 대신, 치환해서 단순해진 식을 보여 줍니다.
+- 아직 값을 모르는 문자 `k`는 **슬라이더**가 됩니다. 움직이면 꼭짓점이 어떻게 이동하는지 바로 볼 수 있습니다.
+
+<table>
+<tr><th width="430">예시 문제: 삼차함수의 극값</th><td rowspan="2">
+
+- 함수·그래프형으로 분류되면 **풀이 위에 그래프를 먼저** 보여 줍니다.
+- 최댓값·최솟값은 점으로, 점근선(그래프가 한없이 가까워지는 선)은 점선으로 표시하고, 정의역(x의 범위) 밖은 다른 색과 점선으로 구분합니다.
+- 왼쪽은 앱에 들어 있는 예시 문제 화면입니다.
+
+</td></tr>
+<tr><td align="center"><img src="docs/images/readme/graph-cubic.png" width="410" alt="삼차함수의 극대와 극소를 표시한 그래프"></td></tr>
+</table>
+
+<a id="video-application"></a>
+
+### ④ 활용문제형 — 직접 칠해 보는 경우의 수
+
+<!-- 시연 영상 3 (활용문제형): GitHub 웹 편집기에서 경우의 수 영상(경우의수_시연영상.mov / application-counting.mp4)을 이 줄 자리에 끌어다 놓으세요. -->
+
+<img src="docs/images/readme/coloring.png" width="860" alt="다섯 영역을 직접 칠하면 경우의 수가 계산되는 화면">
+
+- AI가 문제 그림을 격자로 다시 그리고, 학생이 색을 골라 칠합니다. **맞닿은 영역과 같은 색은 고를 수 없습니다.**
+- 칠할 때마다 "빨간색·초록색 제외 → 2가지"처럼 **남은 선택지와 이유**가 오른쪽에 계산됩니다.
+- 경우를 나눠야 하는 문제는 경우마다 탭을 만들고, 마지막에 더해 전체 경우의 수를 보여 줍니다.
+
+<table>
+<tr><th width="430">예시 문제: 두 주사위의 합이 8 이상</th><td rowspan="2">
+
+- 재생 버튼을 누르면 조건에 맞는 칸이 하나씩 켜지며 **36가지 중 15가지**를 셉니다.
+- 이 애니메이션은 **앱에 들어 있는 예시 문제에서만** 동작합니다. 직접 올린 문제에서는 위의 색칠 체험을 씁니다.
+
+</td></tr>
+<tr><td align="center"><img src="docs/images/readme/dice-table.png" width="410" alt="두 주사위의 합이 8 이상인 칸을 표시한 표"></td></tr>
+</table>
+
+### ⑤ 풀이에 이어서 질문하기
+
+<img src="docs/images/readme/chat.png" width="860" alt="행렬의 곱셈 순서를 묻고 답하는 채팅">
+
+- 풀이 아래 채팅창에서 바로 질문합니다. AI가 **지금 푸는 문제를 알고 있어** 문제를 다시 설명하지 않아도 됩니다.
+- 단계마다 있는 **「이 단계 물어보기」** 를 누르면 그 단계에 대한 질문이 채팅으로 전달됩니다.
+
+---
+
+## 4. 사용 흐름
+
+```mermaid
+flowchart LR
+    A["📷 문제 스크린샷 올리기"] --> B["🔎 AI가 문제 인식<br/>유형 분류"]
+    B --> C["🙋 막힌 지점 선택<br/>이해 · 전략 · 중간"]
+    C --> D["🧠 맞춤 풀이와<br/>화면 데이터 생성"]
+    D --> E1["단순 수식형<br/>단계별 수식"]
+    D --> E2["함수·그래프형<br/>조작하는 그래프"]
+    D --> E3["활용문제형<br/>색칠 체험"]
+    E1 --> F["💬 단계별 재설명<br/>채팅 질문"]
+    E2 --> F
+    E3 --> F
 ```
+
+---
+
+## 5. 시스템 아키텍처
+
+```mermaid
+flowchart LR
+    subgraph client["브라우저 · React"]
+        app["App.tsx<br/>화면 전환 · 요청 순서 관리"]
+        view["시각화 컴포넌트<br/>수식 · 그래프 · 도형 · 색칠"]
+    end
+    subgraph server["서버 · Express"]
+        route["POST /api/analyze<br/>stage 값으로 5가지 요청 구분"]
+        prompt["프롬프트 5종"]
+        service["Claude 호출<br/>응답 해석 · 수식 보정"]
+    end
+    claude["Claude API<br/>Sonnet 4.6"]
+    desmos["Desmos<br/>그래프 라이브러리"]
+    app -->|JSON 요청| route
+    route --> service
+    prompt --> service
+    service <--> claude
+    service -->|풀이 · 화면 데이터| app
+    app --> view
+    view --- desmos
+```
+
+| 요청 (`stage`) | 언제 | AI가 만드는 것 | 화면 |
+| --- | --- | --- | --- |
+| `analyze` | 스크린샷을 올렸을 때 | 문제 글, 수식, 유형 | 진단 화면 |
+| `solve` | 막힌 지점을 골랐을 때 | 단계별 풀이, 막히는 이유, 화면 데이터 | 유형별 풀이 화면 |
+| `diagram` | 도형 · 삼각함수 문제일 때만 | 꼭짓점 좌표, 변, 각도 | 도형 그림 |
+| `explain` | 단계가 이해되지 않을 때 | 더 쉬운 설명 | 단계 아래 심화 설명 |
+| `chat` | 질문을 보냈을 때 | 답변 | 채팅창 |
+
+- **API 키 보호:** 브라우저는 Solvio 서버에만 요청하고, Claude API 키는 서버 환경 변수에만 둡니다.
+- **얇은 서버:** 서버는 요청을 전달하고 응답을 해석하는 일만 합니다. 데이터베이스가 없고 올린 이미지를 저장하지 않습니다.
+- **프롬프트 분리:** AI에게 주는 지시문(프롬프트)과 응답 형식 정의를 서버 한곳에서 관리합니다.
+
+---
+
+## 6. 기술 스택
+
+| 구분 | 기술 | 용도 |
+| --- | --- | --- |
+| 프론트엔드 | React 19, TypeScript, Vite | 업로드 · 진단 · 풀이 화면 |
+| 스타일 | 직접 작성한 CSS, Tailwind CSS | 화면 디자인 (Tailwind는 기본 스타일 초기화에만 사용) |
+| 수식 | KaTeX | LaTeX(수식을 글자로 적는 문법)를 수식 모양으로 표시 |
+| 그래프 · 도형 | Desmos API | 조작하는 그래프, 슬라이더, 부등식 영역, 도형 |
+| 체험 · 애니메이션 | React, CSS Grid, SVG(벡터 그림), requestAnimationFrame | 색칠 체험, 예시 문제 애니메이션 |
+| 백엔드 | Node.js, Express, TypeScript | Claude API 호출과 응답 해석 |
+| AI | Claude Sonnet 4.6 (`claude-sonnet-4-6`) | 이미지 인식, 유형 분류, 풀이와 화면 데이터 생성 |
+
+**모델 선택:** 처음에는 빠르고 저렴한 Haiku 4.5를 썼지만, 수식 인식과 정해진 형식의 데이터 생성 정확도를 높이기 위해 Sonnet 4.6으로 바꿨습니다.
+
+---
+
+## 7. 핵심 구현 — 문제와 해결
+
+### 7-1. AI의 답을 글이 아니라 화면으로
+
+**문제:** AI가 풀이를 글로만 돌려주면 그래프나 체험 화면을 만들 수 없습니다. 그렇다고 AI가 화면 코드를 직접 쓰게 하면 실행할 때마다 결과가 달라집니다.
+
+**원인:** 풀이 내용과 화면을 그리는 방법이 분리되어 있지 않았습니다.
+
+**해결:** 화면은 미리 만들어 두고, AI는 **정해진 형식의 데이터(JSON)만** 만들게 했습니다. 유형마다 필요한 항목이 다르므로 프롬프트에 넣는 형식 설명도 유형별로 나눴습니다.
+
+```jsonc
+// 풀이 단계 하나의 예: 미지수 k가 있으면 parameters로 슬라이더를 만듭니다
+{
+  "summary": "꼭짓점 위치 확인",
+  "latex": "y = (t-k)^2 - k^2 + 3",
+  "graphType": "function",
+  "expression": "y = (x-k)^{2} - k^{2} + 3",
+  "parameters": [{ "name": "k", "defaultValue": 2, "min": -5, "max": 5, "step": 0.1 }]
+}
+```
+
+**결과:** 같은 풀이 흐름 안에서 데이터에 따라 그래프, 슬라이더, 부등식 영역, 도형, 색칠 체험이 골라집니다.
+
+[프롬프트](server/src/prompts/mathPrompt.ts) · [응답 형식](server/src/schemas/mathSchema.ts) · [데이터 → 화면 변환](client/src/App.tsx) · [단계별 풀이](client/src/components/visualizers/FormulaView.tsx) · [슬라이더 그래프](client/src/components/visualizers/DesmosStepGraph.tsx)
+
+### 7-2. 수식 때문에 깨지는 AI 응답
+
+**문제:** AI가 정상적으로 답했는데도 서버가 응답을 읽지 못해 풀이가 나오지 않는 경우가 있었습니다.
+
+**원인:** 수식 문법 LaTeX와 데이터 형식 JSON이 **역슬래시(`\`)를 서로 다른 뜻**으로 씁니다. AI가 `\\sqrt` 대신 `\sqrt`라고 쓰면 JSON에서는 잘못된 문자가 되어 해석이 실패합니다.
+
+**해결:**
+
+1. 응답을 감싼 코드 표시(```` ```json ````)를 떼고 그대로 해석해 봅니다.
+2. 실패하면 `\"`, `\\`, `\/`, `\uXXXX`처럼 JSON에서 꼭 필요한 표시는 보호하고, 나머지 역슬래시를 두 개로 고쳐 다시 해석합니다.
+3. 프롬프트에도 역슬래시를 두 번 쓰라는 규칙과 예시를 넣었습니다.
+
+**결과:** `\sqrt{2} \frac{1}{2}`처럼 해석에 실패하던 응답을 복구합니다. 다만 `\frac`만 단독으로 잘못 온 경우는 JSON이 오류 없이 다른 문자로 읽어 이 방법으로 잡지 못합니다([한계](#10-한계와-향후-과제)).
+
+[응답 해석과 보정](server/src/services/claudeService.ts)
+
+### 7-3. 경우의 수를 손으로 세어 보게 하기
+
+**문제:** "이웃한 영역은 다른 색으로 칠한다"는 문제는 글로 읽으면 왜 경우를 나눠야 하는지 이해하기 어렵습니다.
+
+**원인:** 맞닿지 않은 두 영역(C와 D)이 같은 색인지에 따라 **다음 영역(E)의 선택지가 4가지 또는 3가지로 달라지는데**, 계산식만으로는 이 차이가 보이지 않습니다.
+
+**해결:** 역할을 나눴습니다.
+
+| AI가 만드는 데이터 | 앱이 계산하는 것 |
+| --- | --- |
+| 영역의 위치와 크기, 맞닿은 영역 쌍 | 고를 수 없는 색을 막고, 규칙을 어긴 칸을 표시 |
+| 경우를 나누는 이유와 경우별 조건 · 계산식 | 조건에 해당하는 칸을 잠그고, 남은 선택지와 곱을 다시 계산 |
+
+**결과:** 학생이 탭을 바꿔 칠하면 경우 1(240가지)과 경우 2(540가지)의 차이를 직접 보고, 더해서 780가지가 되는 과정을 확인합니다.
+
+[색칠 체험](client/src/components/visualizers/ColoringInteractive.tsx) · [경우 나누기 지시](server/src/prompts/mathPrompt.ts)
+
+### 7-4. 한국 고등학교 방식으로 풀게 하기
+
+**문제:** 답은 맞지만 풀이가 학교에서 배우는 방식과 달랐습니다. 두 근을 α, β라 하는 이차방정식에서 학생들은 '근과 계수의 관계'를 쓰는데, AI는 근의 공식으로 복잡한 루트 값을 구해 더하고 곱했습니다.
+
+**원인:** AI가 한국 교육과정에서 주로 쓰는 풀이 순서를 따로 안내받지 못했습니다.
+
+**해결:** 풀이 프롬프트에 원칙을 넣었습니다. 인수분해를 먼저 시도하고, 이차식은 교차 곱셈으로 인수분해하며, 계수는 정수로 유지하고, 중간 계산을 건너뛰지 않게 했습니다.
+
+**결과:** 시연 영상의 지수함수 문제를 치환 → 범위 확인 → 완전제곱식 → 경우 나누기 순서로, 중간 계산을 보여 주며 풀어냅니다.
+
+[풀이 원칙 프롬프트](server/src/prompts/mathPrompt.ts)
+
+---
+
+## 8. 저장소 구조
+
+```text
 genui-math/
-├── CLAUDE.md
-├── README.md
-├── .gitignore
-├── package.json
-│
-├── client/                       # React 웹 프론트엔드
-│   ├── src/
-│   │   ├── components/
-│   │   │   ├── ImageUploader.tsx      # PNG 업로드 + 미리보기
-│   │   │   ├── DifficultySurvey.tsx   # 어려움 유형 선택 객관식 버튼
-│   │   │   ├── ResultLayout.tsx       # 유형에 따라 시각화 뷰 선택
-│   │   │   └── visualizers/
-│   │   │       ├── FormulaView.tsx    # 단순 수식형 — KaTeX
-│   │   │       ├── GraphView.tsx      # 함수·그래프형 — Desmos
-│   │   │       └── AnimationView.tsx  # 활용문제형 — Motion+SVG
-│   │   ├── hooks/
-│   │   │   └── useProblemAnalysis.ts  # 서버 /api/analyze 호출
-│   │   ├── types/
-│   │   │   └── math.ts                # 문제 유형, 어려움 유형, 응답 타입
-│   │   ├── utils/
-│   │   ├── App.tsx
-│   │   └── main.tsx
-│   ├── index.html
-│   ├── vite.config.ts
-│   └── package.json
-│
-├── server/                       # Claude API 보호용 백엔드
-│   ├── src/
-│   │   ├── routes/
-│   │   │   └── analyze.ts             # /api/analyze 라우트
-│   │   ├── services/
-│   │   │   └── claudeService.ts       # Claude Vision + API 호출
-│   │   ├── prompts/
-│   │   │   └── mathPrompt.ts          # 문제 인식/풀이 프롬프트
-│   │   ├── schemas/
-│   │   │   └── mathSchema.ts          # 응답 JSON 스키마
-│   │   └── index.ts                   # Express 진입점
-│   ├── .env                           # API 키 (git 제외)
-│   ├── .env.example
-│   └── package.json
-│
-├── docs/
-│   ├── proposal.pdf
-│   ├── report.md
-│   └── screenshots/
-│
-└── examples/
-    └── sample-problems/               # 테스트용 수학 문제 PNG
+├─ client/                        # React 웹 앱
+│  └─ src/
+│     ├─ App.tsx                  # 화면 전환, AI 응답 → 화면 데이터 변환
+│     ├─ components/
+│     │  ├─ screens/              # 업로드 · 진단 · 로딩 · 결과 화면
+│     │  ├─ visualizers/          # 단계별 수식 · 그래프 · 부등식 · 도형 · 색칠
+│     │  ├─ shared/               # 수식 표시 (KaTeX)
+│     │  └─ ChatPanel.tsx         # 채팅
+│     ├─ hooks/useProblemAnalysis.ts  # 서버 요청
+│     ├─ data/sampleProblems.ts   # 예시 문제 3개
+│     ├─ prompts/                 # 단원별 풀이 전략 정리 (향후 적용)
+│     └─ types/math.ts
+├─ server/                        # Express 서버
+│  └─ src/
+│     ├─ routes/analyze.ts        # POST /api/analyze
+│     ├─ services/claudeService.ts    # Claude 호출, 응답 해석과 보정
+│     ├─ prompts/mathPrompt.ts    # 프롬프트 5종
+│     └─ schemas/mathSchema.ts    # 응답 형식
+└─ docs/
+   ├─ images/readme/              # README 이미지
+   └─ screenshots/design/         # 초기 화면 디자인 코드
 ```
 
 ---
 
-## 구조별 역할
+## 9. 실행 방법
 
-### Frontend (client)
+**준비물:** [Node.js](https://nodejs.org) (v23.11, macOS에서 확인), Git, 인터넷 연결
 
-| 파일 | 역할 |
-|------|------|
-| `ImageUploader.tsx` | PNG 이미지 업로드, Base64 변환, 미리보기 |
-| `useProblemAnalysis.ts` | 서버 `/api/analyze` 호출 (로딩·에러 상태 관리) |
-| `DifficultySurvey.tsx` | 학생의 어려움 유형 선택 객관식 버튼 |
-| `ResultLayout.tsx` | 문제 유형에 따라 시각화 뷰 분기 (렌더링은 위임) |
-| `FormulaView.tsx` | 단순 수식형 — KaTeX 단계별 풀이 |
-| `GraphView.tsx` | 함수·그래프형 — Desmos 인터랙티브 그래프 |
-| `AnimationView.tsx` | 활용문제형 — Motion+SVG 상황 애니메이션 |
+**1. 내려받아 설치하기**
 
-### Backend (server)
+```bash
+git clone https://github.com/MinaSeoul/genui-math.git
+cd genui-math
+npm run install:all
+```
 
-| 파일 | 역할 |
-|------|------|
-| `routes/analyze.ts` | `POST /api/analyze` 라우트 정의 |
-| `services/claudeService.ts` | Claude Vision + API 호출 로직 집중 |
-| `prompts/mathPrompt.ts` | 문제 인식·풀이 프롬프트 |
-| `schemas/mathSchema.ts` | 응답 JSON 스키마 |
-| `index.ts` | Express 서버 진입점 |
+**2. API 키 넣기** — 예시 문제의 풀이 화면만 볼 때는 건너뛰어도 됩니다.
+
+```bash
+cp server/.env.example server/.env
+```
+
+`server/.env` 파일을 열어 `ANTHROPIC_API_KEY=` 뒤에 본인의 [Claude API 키](https://platform.claude.com)를 넣습니다. 직접 올린 문제의 풀이와 채팅에 필요하며, 사용량만큼 요금이 나옵니다.
+
+**3. 실행하기**
+
+```bash
+npm run dev
+```
+
+터미널에 주소가 나오면 브라우저에서 http://localhost:5173 을 엽니다. 이 주소는 실행한 컴퓨터에서만 열립니다. 끝낼 때는 터미널에서 `Ctrl + C`를 누릅니다.
 
 ---
 
-## 분류 기준
+## 10. 한계와 향후 과제
 
-### 문제 유형
-
-| 유형 | 설명 | 시각화 방식 |
-|------|------|------------|
-| `formula` | 방정식·부등식 등 직접 계산하는 문제 | KaTeX 단계별 수식 |
-| `graph` | 함수의 형태와 관계를 시각적으로 이해해야 하는 문제 | Desmos 인터랙티브 그래프 |
-| `application` | 문제 상황을 해석하고 수식으로 모델링하는 문제 | Framer Motion + SVG 애니메이션 |
-
-### 어려움 유형
-
-| 코드 | 설명 |
-|------|------|
-| `understanding` | 문제 자체가 무슨 말인지 모르겠음 |
-| `strategy` | 문제는 이해하지만 어떻게 풀지 모르겠음 |
-| `midway` | 풀이 중간까지는 됐는데 이후를 모르겠음 |
-| `visual` | 시각적으로 이해가 필요함 |
-
----
-
-## 전체 파이프라인
-
-```
-[client] PNG 업로드 (ImageUploader)
-    ↓
-[client] useProblemAnalysis → server /api/analyze 호출
-    ↓
-[server] claudeService — Claude Vision: 문제 텍스트 추출 + 유형 분류
-    ↓
-[client] ResultLayout — 문제 유형 분기
-    ↓
-[client] DifficultySurvey — 학생이 어려움 유형 선택
-    ↓
-[server] claudeService — 어려움 유형 반영 + CoT 풀이 + 시각화 JSON 생성
-    ↓
-[client] 유형별 시각화 컴포넌트 렌더링
-    ├── 단순 수식형  → FormulaView (KaTeX)
-    ├── 함수·그래프형 → GraphView (Desmos)
-    └── 활용문제형  → AnimationView (Motion+SVG)
-    ↓
-학생 맞춤 UI 출력
-```
-
----
-
-## 개발 순서
-
-| 단계 | 작업 | 위치 |
-|------|------|------|
-| 1 | Vite React 웹 프로젝트 생성 (+ Tailwind) | client |
-| 2 | 이미지 업로드 + 미리보기 구현 | client |
-| 3 | Express 서버 생성 (+ .env) | server |
-| 4 | React → server 요청 연결 | client |
-| 5 | server → Claude API 호출 연결 | server |
-| 6 | Claude 응답 JSON 타입 정의 | 양쪽 |
-| 7 | FormulaView 구현 (가장 단순) | client |
-| 8 | GraphView 구현 | client |
-| 9 | AnimationView 구현 (가장 복잡) | client |
-
-
----
-
-## 환경변수 설정
-
-`server/.env` 파일을 생성하고 아래 내용을 입력합니다. 이 파일은 `.gitignore`에 포함되어야 합니다.
-
-```
-ANTHROPIC_API_KEY=여기에_API_키_입력
-PORT=3001
-```
-
-Desmos API는 `client/index.html`에 script 태그로 로드하며, 데모 키는 테스트용이므로 제출 전 Desmos 사이트에서 발급받은 무료 키로 교체합니다.
+| 한계 | 향후 과제 |
+| --- | --- |
+| 문제 인식과 풀이의 **정확도를 측정하지 않음** | 정답이 있는 문제 모음으로 유형 분류와 정답 일치율 측정 |
+| 한국 교육과정식 풀이 원칙이 **모든 단원에 공통인 규칙 위주** | 문제의 단원을 판별해 정리해 둔 단원별 풀이 전략을 프롬프트에 추가, 미적분 · 기하로 범위 확대 |
+| 색칠 체험 프롬프트에 든 예시가 시연 문제와 같은 구조라, **다른 모양의 그림에서도 잘 되는지 확인이 필요** | 다양한 배치의 문제로 시험 |
+| 활용문제 중 **확률 · 수열 등은 전용 체험 화면이 없음** | 수형도, 표 등 체험 화면 추가 |
+| `\frac`만 단독으로 잘못 온 응답은 보정하지 못해 수식이 깨질 수 있음 | 해석 전에 LaTeX 명령어를 먼저 찾아 보정하고 테스트 추가 |
+| 화면은 JPG도 받지만 서버가 모두 PNG로 전달해 **JPG 인식이 실패할 수 있음** | 실제 파일 형식을 함께 전달 |
+| 복잡한 함수의 모양을 스스로 추론하는 과정까지는 지도하지 못함 | 함수를 기본 함수의 합 · 곱 · 합성으로 나눠 각각의 영향을 보여 주는 시각화 |
+| 자동 테스트와 배포 환경이 없음 | 응답 해석 단위 테스트와 CI(코드를 올릴 때마다 자동 검사) 구성, 요청 횟수 제한을 갖춘 뒤 배포 |
