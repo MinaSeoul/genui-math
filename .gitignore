@@ -39,3 +39,6 @@ coverage/
 # 임시 업로드 이미지 (필요 시)
 uploads/
 */uploads/
+
+# Claude Code 개발 안내 (로컬에서만 사용)
+CLAUDE.md
