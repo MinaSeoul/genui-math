@@ -102,7 +102,7 @@
 
 ### ② 단순 수식형 — 한 단계씩 열어 보는 풀이
 
-<!-- 시연 영상 1 (단순 수식형): GitHub 웹 편집기에서 편집본 formula-matrix.mp4를 이 줄 자리에 끌어다 놓으세요. -->
+https://github.com/user-attachments/assets/a24386c3-1be7-43b7-9a17-203670e9f23e
 
 <img src="docs/images/readme/formula-steps.png" width="860" alt="행렬 문제의 1단계 풀이와 다음 단계 버튼">
 
@@ -115,7 +115,7 @@
 
 ### ③ 함수·그래프형 — 값을 움직여 보는 그래프
 
-<!-- 시연 영상 2 (함수·그래프형): GitHub 웹 편집기에서 편집본 graph-exponential.mp4를 이 줄 자리에 끌어다 놓으세요. -->
+https://github.com/user-attachments/assets/64f76559-9da8-4c38-9097-6352caa052a4
 
 <sub>영상의 문제는 앱이 **단순 수식형으로 분류**했습니다. 유형은 수식형이지만 풀이 단계 안에 그래프가 붙는 예입니다.</sub>
 
@@ -139,7 +139,7 @@
 
 ### ④ 활용문제형 — 직접 칠해 보는 경우의 수
 
-<!-- 시연 영상 3 (활용문제형): GitHub 웹 편집기에서 편집본 application-counting.mp4를 이 줄 자리에 끌어다 놓으세요. -->
+https://github.com/user-attachments/assets/6559d9e7-c159-4534-9004-665dac193a9a
 
 <img src="docs/images/readme/coloring.png" width="860" alt="다섯 영역을 직접 칠하면 경우의 수가 계산되는 화면">
 
